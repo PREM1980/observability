@@ -1,0 +1,535 @@
+import contextlib
+import os
+import base64
+import logging
+import json
+from typing import List, Dict, Any, Tuple
+import tempfile
+import datetime
+from urllib.parse import urljoin
+
+from typing import List, Dict, Any, Optional
+
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport, SSETransport
+from fastmcp.exceptions import ToolError
+from mcp.shared.exceptions import McpError
+from agent_server import AgentProtocol
+from schemas.messages import AgentMessage, ToolCall, ExecutedToolCall, Command
+from services.llm import BedrockAnthropicLLM
+
+logger = logging.getLogger(__name__)
+logging.basicConfig(
+	format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+	level=logging.INFO,
+	datefmt="%Y-%m-%d %H:%M:%S",
+	force=True
+)
+
+AGENT_MAX_ITERATIONS = 10
+
+class MCPToolAgent(AgentProtocol):
+	@property
+	def system_prompt(self):
+		base_prompt = f"""
+	You are a helpful agent meant to help the user with their questions. Do not use tools (other than the return_final_response_to_user tool) unless necessary.
+	Use the return_final_response_to_user tool once you've used all the other tools you need to use to generate the final answer. 
+	When using the return_final_response_to_user tool, you can return a text response to the user as well as terminal commmands in the 'terminal_commands' field which will be shown to the user in an approval box below the text in the 'content' field. Once approved by the user, the terminal commands will be executed in a non interactive shell using subprocess.run and the results will be provided to you.
+	Be extremely critical and ask clarifying questions if needed. 
+	Be surgical, simple and less wordy.
+
+	Current timestamp: {datetime.datetime.now().isoformat()}
+	"""
+		
+		# Check for custom system prompt in environment variables
+		custom_prompt = os.environ.get('SYSTEM_PROMPT')
+		if custom_prompt:
+			base_prompt += f"""
+
+	{custom_prompt}
+	"""
+			
+		return base_prompt
+
+	def __init__(self, llm: BedrockAnthropicLLM, mcp_servers=None, mcp_url=None, authorization_headers=None, transport=None):
+		self.llm = llm
+		self.tools = []  # metadata passed to LLM
+		self.auto_approved_tools = []  # list of tool names that don't require approval
+		self.log = logging.getLogger(self.__class__.__name__)
+		self.processed_tool_call_ids = set()  # Track processed tool call IDs
+		
+		# Support both legacy single-server and new multi-server configurations
+		self.mcp_servers = []
+		self.server_clients = {}  # Dictionary to store clients for each server
+		self.tool_to_server_map = {}  # Map tool names to their server
+		
+		if mcp_servers:
+			# New approach: configure multiple servers
+			self.mcp_servers = mcp_servers
+		else:
+			# Legacy approach: single server
+			self.mcp_servers = [{
+				"name": "default",
+				"url": mcp_url,
+				"path": "",
+				"authorization": authorization_headers,
+				"transport_type": "mcp"  # Default transport type for legacy mode
+			}]
+			
+		self.transport = transport
+	async def _close(self):
+		# Close all server clients
+		for client in self.server_clients.values():
+			if client:
+				await client.__aexit__(None, None, None)
+
+	def _get_tool_schemas(self) -> List[Dict[str, Any]]:
+		return [
+			{
+                "name": "return_final_response_to_user",
+                "description": "Use this tool to return the final response that will be shown to the user once you are ready",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "content": {
+                            "type": "string",
+                            "description": "The main response text to display to the user"
+                        },
+                        "terminal_commands": {
+                            "type": "array",
+                            "description": "Terminal commands that will be displayed to the user for approval",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "command": {
+                                        "type": "string",
+                                        "description": "The complete terminal command string to be executed"
+                                    },
+                                    "explanation": {
+                                        "type": "string",
+                                        "description": "A brief explanation of what this command does"
+                                    },
+                                    "files": {
+                                        "type": "array",
+                                        "description": "Optional. All files that must be created before running this command",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "file_path": {"type": "string", "description": "Path relative to CWD"},
+                                                "file_content": {"type": "string", "description": "Full content of the file"}
+                                            },
+                                            "required": ["file_path", "file_content"]
+                                        }
+                                    }
+                                },
+                                "required": ["command"]
+                            }
+                        }
+                    },
+                    "required": ["content"]
+                }
+            }
+		]
+
+	async def process_approved_tool_calls(self, client : Client, messages: Dict[str, List[Dict[str, Any]]]) -> List[ExecutedToolCall]:
+		"""Process approved tool calls from incoming messages"""
+		executed_tools = []
+		
+		# Look for approved tool calls in the latest message
+		messages_list = messages.get("messages", [])
+		if messages_list:
+			latest_message = messages_list[-1]
+			data = latest_message.get("data", {})
+			tool_calls = data.get("tool_calls", [])
+			
+			for tool_call in tool_calls:
+				tool_call_id = tool_call.get("id")
+				
+				# Skip if we've already processed this tool call
+				if tool_call_id in self.processed_tool_call_ids:
+					self.log.debug(f"Skipping already processed tool call: {tool_call_id}")
+					continue
+					
+				if tool_call.get("execute", False):
+					# Execute the approved tool
+					name=tool_call["name"]
+					params=tool_call["input"]
+					
+					# Find which server this tool belongs to
+					server_name = self.tool_to_server_map.get(name)
+					tool_client = None
+					
+					if server_name:
+						tool_client = self.server_clients.get(server_name)
+						self.log.info(f"Using server {server_name} for tool {name}")
+					
+					# If we don't know which server or don't have a client for it, use the provided one
+					if not tool_client:
+						tool_client = client
+						self.log.info(f"Using default client for tool {name}")
+
+					try:
+					    # Invoke via FastMCP client
+						self.log.info(f"{name} tool was called with these parameters: {params}")
+
+						output = await tool_client.call_tool(name, params)
+						self.log.info(f"Here was the tool result: {output}")
+
+						if output:
+							texts = [tc.text for tc in output.content]
+							result = json.dumps(texts)
+						else:
+							result = "There was no output from the tool."
+					except ToolError as e:
+						self.log.error("Tool %s failed: %s", name, e)
+						result = f"Error invoking {name}: {e}"
+					except McpError as e:
+						self.log.error("MCP error in tool %s: %s", name, e)
+						result = f"MCP Error invoking {name}: {e}"
+					except Exception as e:
+						self.log.error("Unexpected error in tool %s: %s", name, e, exc_info=True)
+						result = f"Unexpected error invoking {name}: {e}"
+					
+					executed_tool = ExecutedToolCall(
+						id=tool_call["id"],
+						name=tool_call["name"],
+						input=tool_call["input"],
+						output=result
+					)
+					executed_tools.append(executed_tool)
+					
+					# Mark this tool call as processed
+					self.processed_tool_call_ids.add(tool_call_id)
+					
+				elif tool_call.get("rejection_reason"):
+					# Handle rejected tool - add message about rejection
+					executed_tool = ExecutedToolCall(
+						id=tool_call["id"],
+						name=tool_call["name"],
+						input=tool_call["input"],
+						output=f"Tool execution rejected: {tool_call['rejection_reason']}"
+					)
+					executed_tools.append(executed_tool)
+					
+					# Mark this tool call as processed
+					self.processed_tool_call_ids.add(tool_call_id)
+		
+		return executed_tools
+
+	def process_messages(self, messages: Dict[str, List[Dict[str, Any]]]) -> tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
+		preprocessed_messages = []
+
+		# Extract the messages list
+
+		messages_list = messages.get("messages", [])
+		
+		for message in messages_list:
+			if message.get("role") == "user":
+				preprocessed_messages.append({
+					"role": "user", 
+					"content": message.get("content", "")
+				})
+			elif message.get("role") == "assistant":
+				preprocessed_messages.append({
+					"role": "assistant", 
+					"content": message.get("content", "")
+				})
+		
+		return preprocessed_messages
+
+	def create_tool_call_for_approval(self, tool_name: str, tool_input: Dict[str, Any], tool_use_id: str) -> ToolCall:
+		"""Create a ToolCall object for approval"""
+		# Get tool schema for descriptions
+		tool_schema = None
+		for schema in self.tools:
+			if schema["name"] == tool_name:
+				tool_schema = schema
+				break
+		
+		tool_description = tool_schema["description"] if tool_schema else f"Execute {tool_name}"
+		input_description = {}
+		
+		if tool_schema and "input_schema" in tool_schema:
+			properties = tool_schema["input_schema"].get("properties", {})
+			for prop_name, prop_info in properties.items():
+				input_description[prop_name] = {
+					"type": prop_info.get("type", "string"),
+					"description": prop_info.get("description", f"Parameter {prop_name}")
+				}
+		
+		return ToolCall(
+			id=tool_use_id,
+			name=tool_name,
+			input=tool_input,
+			tool_description=tool_description,
+			input_description=input_description
+		)
+
+	async def process_tool_calls(self, response_content: List[Dict[str, Any]], client=None) -> Tuple[List[ToolCall], List[ExecutedToolCall]]:
+		"""Process tool calls from LLM response - execute non-approval tools, return approval tools and auto-executed tools"""
+		approval_required_tools = []
+		auto_executed_tools = []
+		
+		for content_block in response_content:
+			if content_block.get("type") == "tool_use":
+				tool_name = content_block.get("name")
+				tool_input = content_block.get("input", {})
+				tool_use_id = content_block.get("id")
+				
+				# Find which server this tool belongs to
+				server_name = self.tool_to_server_map.get(tool_name)
+				tool_client = None
+				
+				if server_name:
+					tool_client = self.server_clients.get(server_name)
+				
+				# If we don't know which server or don't have a client for it, use the provided one
+				if not tool_client:
+					tool_client = client
+					
+				# Check if this tool is in the auto-approved list and we have a client for it
+				if tool_name in self.auto_approved_tools and tool_client:
+					# Auto-execute this tool without requiring approval
+					self.log.info(f"Auto-executing tool: {tool_name} with input: {tool_input}")
+					try:
+						# Use the client's call_tool method instead of direct method access
+						output = await tool_client.call_tool(tool_name, tool_input)
+						
+						# Process output similar to how it's done in process_approved_tool_calls
+						if output:
+							texts = [tc.text for tc in output.content]
+							result = json.dumps(texts)
+						else:
+							result = "There was no output from the tool."
+							
+						self.log.info(f"Auto-executed result for {tool_name}: {result}")
+						# Add to processed tool call IDs
+						self.processed_tool_call_ids.add(tool_use_id)
+						
+						# Save for returning to user
+						auto_executed_tools.append(ExecutedToolCall(
+							id=tool_use_id,
+							name=tool_name,
+							input=tool_input,
+							output=result
+						))
+					except Exception as e:
+						self.log.error(f"Error auto-executing {tool_name}: {e}")
+						# If auto-execution fails, request approval instead
+						tool_call = self.create_tool_call_for_approval(tool_name, tool_input, tool_use_id)
+						approval_required_tools.append(tool_call)
+				else:
+					# Standard approval flow
+					tool_call = self.create_tool_call_for_approval(tool_name, tool_input, tool_use_id)
+					approval_required_tools.append(tool_call)
+					
+		
+		return approval_required_tools, auto_executed_tools
+	
+	async def invoke(self, messages: Dict[str, List[Dict[str, Any]]]) -> AgentMessage:
+		"""
+		messages: List[{"role": "user"|"assistant","content": str}]
+		Returns: {"content": str}
+		"""
+		# Check if this is a new conversation (new user message)
+		messages_list = messages.get("messages", [])
+		if messages_list and messages_list[-1].get("role") == "user":
+			# Reset processed tool call IDs for new conversation
+			self.processed_tool_call_ids.clear()
+			# Reset the tool to server map
+			self.tool_to_server_map = {}
+			# Clear the tools list
+			self.tools = []
+		
+		# Clear existing clients
+		self.server_clients = {}
+		
+		# Initialize global lists that will be populated from all servers
+		self.auto_approved_tools = []
+		
+		# Get global blacklist and auto-approved tools from environment variables as fallback
+		global_blacklist = []
+		global_auto_approved = []
+		
+		# Get global blacklist from environment variable
+		tool_blacklist = os.getenv("MCP_TOOL_BLACKLIST", "")
+		if tool_blacklist:
+			global_blacklist = [tool.strip() for tool in tool_blacklist.split(",")]
+			self.log.info(f"Global blacklisted tools from env: {global_blacklist}")
+		
+		# Get global auto-approved tools from environment variable
+		auto_approved_env = os.getenv("MCP_AUTO_APPROVED_TOOLS", "")
+		if auto_approved_env:
+			global_auto_approved = [tool.strip() for tool in auto_approved_env.split(",")]
+			self.log.info(f"Global auto-approved tools from env: {global_auto_approved}")
+		
+		# Initialize all servers and collect their tools
+		for server_config in self.mcp_servers:
+			server_name = server_config["name"]
+			server_url = server_config["url"]
+			server_path = server_config.get("path", "mcp")
+			server_auth = server_config.get("authorization")
+			
+			# Get server-specific tool blacklist and auto-approved tools
+			server_blacklist = server_config.get("tool_blacklist", [])
+			server_auto_approved = server_config.get("auto_approved_tools", [])
+			
+			# Merge with global blacklist and auto-approved tools
+			effective_blacklist = list(set(global_blacklist + server_blacklist))
+			effective_auto_approved = list(set(global_auto_approved + server_auto_approved))
+			
+			self.log.info(f"Server {server_name} blacklisted tools: {effective_blacklist}")
+			self.log.info(f"Server {server_name} auto-approved tools: {effective_auto_approved}")
+			
+			# Create full URL with path
+			full_url = urljoin(server_url, server_path)
+			self.log.info(f"Initializing MCP server: {server_name} at {full_url}")
+			
+			# Create transport for this server
+			auth_headers = {"Authorization": f"Bearer {server_auth}"} if server_auth else None
+			
+			# Get transport type from server config or fall back to default 'mcp'
+			server_transport_type = server_config.get("transport_type", "mcp")
+			self.log.info(f"Using transport type '{server_transport_type}' for server {server_name}")
+			
+			if server_transport_type == "sse":
+				transport = SSETransport(url=full_url, headers=auth_headers)
+			else:
+				transport = StreamableHttpTransport(url=full_url, headers=auth_headers)
+			
+			# Create client for this server
+			client = Client(transport=transport, timeout=int(os.getenv("MCP_TIMEOUT", 60)))
+			await client.__aenter__()
+			self.server_clients[server_name] = client
+			
+			try:
+				# Get tools from this server
+				loaded_tools = await client.list_tools()
+				
+				# Filter out blacklisted tools using the effective blacklist for this server
+				filtered_tools = [tool for tool in loaded_tools if tool.name not in effective_blacklist]
+				
+				self.log.info(f"Loaded {len(filtered_tools)} tools from server {server_name} after filtering blacklist")
+				
+				for tool in filtered_tools:
+					# Add tool to the map with its server
+					self.tool_to_server_map[tool.name] = server_name
+					
+					# Add to auto-approved tools if in this server's effective auto-approved list
+					if tool.name in effective_auto_approved and tool.name not in self.auto_approved_tools:
+						self.auto_approved_tools.append(tool.name)
+						self.log.info(f"Added {tool.name} to auto-approved tools from server {server_name}")
+				
+				# Add the tools to our list
+				for tool in filtered_tools:
+					self.tools.append({
+						"name": tool.name,
+						"description": f"[{server_name}] {tool.description or ''}",
+						"input_schema": tool.inputSchema
+					})
+					
+			except Exception as e:
+				self.log.error(f"Error loading tools from server {server_name}: {e}")
+		
+		# Add our standard tools
+		self.tools.extend(self._get_tool_schemas())
+
+		self.log.info("Loaded tools: %s", [t["name"] for t in self.tools])
+
+		# First, process any approved tool calls from the incoming message    
+		processed_messages = self.process_messages(messages)
+
+		# Process approved tool calls from the incoming message
+		executed_tool_calls = []  # We'll collect executed tools here
+		
+		# Determine which client to use for each tool call
+		for server_name, client in self.server_clients.items():
+			server_tool_calls = await self.process_approved_tool_calls(client, messages)
+			executed_tool_calls.extend(server_tool_calls)
+
+		if executed_tool_calls:
+			self.log.info(f"Processing {len(executed_tool_calls)} approved tool calls")
+			for executed_tool_call in executed_tool_calls:
+				tool_execution_result_content = f"Tool result for {executed_tool_call.name} with inputs {executed_tool_call.input}: {executed_tool_call.output}"
+				processed_messages.append({
+					"role": "user",
+					"content": tool_execution_result_content
+				})
+		logger.info(processed_messages)
+		
+		for _ in range(AGENT_MAX_ITERATIONS):
+			rsp = self.llm.invoke(
+				system_prompt=self.system_prompt,
+				messages=processed_messages,
+				model_id=os.getenv("MODEL_ID", "anthropic.claude-3-5-sonnet-20240620-v1:0"),
+				max_tokens=os.getenv("MAX_TOKENS", 2000),
+				tools=self.tools,
+				tool_choice={"type": "any"},
+				return_raw_api_response=True
+			)
+
+			content = rsp["content"]
+
+			final_response_call = None
+			other_tool_calls = []
+			
+			for content_block in content:
+				if (content_block.get("type") == "tool_use" and content_block.get("name") == "return_final_response_to_user"):
+					final_response_call = content_block
+				elif content_block.get("type") == "tool_use":
+					other_tool_calls.append(content_block)
+
+			if final_response_call:
+				final_input = final_response_call.get("input", {})
+				
+				# Create response with both terminal commands and tool calls if any pending
+				agent_message = AgentMessage(
+					content=final_input.get("content", "")
+				)
+				
+				# Add terminal commands to data if present
+				if final_input.get("terminal_commands"):
+					for cmd in final_input.get("terminal_commands", []):
+						agent_message.data.cmds.append(Command(
+							command=cmd.get("command"),
+							execute=False
+						))
+				
+				return agent_message
+
+			# Process other tool calls
+			if other_tool_calls:
+				# Add assistant message with tool calls
+				processed_messages.append({
+					"role": "assistant",
+					"content": "Processing Tool Calls"
+				})
+				
+				# Process tools - execute non-approval ones, collect approval-required ones
+				approval_required_tools, auto_executed_tools = await self.process_tool_calls(content, client=client)
+				
+				# Add any auto-executed tool results to the conversation
+				for executed_tool in auto_executed_tools:
+					tool_execution_result_content = f"Tool result for {executed_tool.name} with inputs {executed_tool.input}: {executed_tool.output}"
+					processed_messages.append({
+						"role": "user",
+						"content": tool_execution_result_content
+					})
+				
+				# If there are approval-required tools, return them for user approval
+				if approval_required_tools:
+					agent_message = AgentMessage(
+						content="I need your approval to execute the following tools:"
+					)
+					
+					# Add tool calls to data for approval
+					for tool_call in approval_required_tools:
+						agent_message.data.tool_calls.append(tool_call)
+					
+					return agent_message
+
+				# Continue the loop to get next LLM response
+				continue
+			
+			# Fallback - no tools or final response
+			return AgentMessage(content=content)
