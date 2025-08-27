@@ -1,0 +1,42 @@
+name: 'Promote to Production'
+
+on:
+  workflow_dispatch:
+    inputs:
+      rc_version:
+        description: 'RC version to promote (e.g., 1.2.3-rc.1 without v prefix)'
+        required: true
+        default: ''
+      force:
+        description: 'Force overwrite of existing production version'
+        required: false
+        type: boolean
+        default: false
+      deploy_to_prod:
+        description: 'Deploy to production'
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  promote:
+    name: 'Promote RC to Production'
+    uses: duplocloud-internal/.github/.github/workflows/promote-workflow.yml@feature/DUPLO-35229-update-service-pipeline
+    with:
+      image_name: 'duplocloud/observability-agent'
+      registry: 'quay.io'
+      agent_name: ''
+      rc_version: ${{ github.event.inputs.rc_version }}
+      force: ${{ github.event.inputs.force }}
+      deploy_to_prod: ${{ github.event.inputs.deploy_to_prod }}
+      type: 'service'
+      service_name: 'observability-agent'
+      platforms: 'linux/amd64,linux/arm64'
+    secrets:
+      REGISTRY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+      REGISTRY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
+      RELEASE_BOT_GITHUB_TOKEN: ${{ secrets.RELEASE_BOT_GITHUB_TOKEN }}
+      DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+      DUPLO_TOKEN_TEST10: ${{ secrets.DUPLO_TOKEN_TEST10 }}
+      DUPLO_TOKEN_SCRATCH04: ${{ secrets.DUPLO_TOKEN_SCRATCH04 }}
+      DUPLO_TOKEN_SALESDEMO: ${{ secrets.DUPLO_TOKEN_SALESDEMO }}

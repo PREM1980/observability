@@ -1,0 +1,41 @@
+name: 'Release Candidate'
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to create RC for (leave empty to use VERSION file)'
+        required: false
+        default: ''
+      force:
+        description: 'Force overwrite of existing RC version'
+        required: false
+        type: boolean
+        default: false
+      deploy_to_qa:
+        description: 'Deploy to QA'
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  create-rc:
+    name: 'Create Release Candidate'
+    uses: duplocloud-internal/.github/.github/workflows/rc-workflow.yml@feature/DUPLO-35229-update-service-pipeline
+    with:
+      image_name: 'duplocloud/observability-agent'
+      registry: 'quay.io'
+      agent_name: ''
+      version: ${{ github.event.inputs.version }}
+      force: ${{ github.event.inputs.force }}
+      deploy_to_qa: ${{ github.event.inputs.deploy_to_qa }}
+      type: 'service'
+      service_name: 'observability-agent'
+      platforms: 'linux/amd64,linux/arm64'
+    secrets:
+      REGISTRY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+      REGISTRY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
+      RC_BOT_GITHUB_TOKEN: ${{ secrets.RELEASE_BOT_GITHUB_TOKEN }}
+      DUPLO_TOKEN_TEST10: ${{ secrets.DUPLO_TOKEN_TEST10 }}
+      DUPLO_TOKEN_SCRATCH04: ${{ secrets.DUPLO_TOKEN_SCRATCH04 }}
+      DUPLO_TOKEN_SALESDEMO: ${{ secrets.DUPLO_TOKEN_SALESDEMO }}
