@@ -33,6 +33,7 @@ jobs:
       build_context: '.'
       dockerfile_path: 'Dockerfile'
       enable_cache: true
+      platforms: 'linux/amd64,linux/arm64'
     secrets:
       REGISTRY_USERNAME: ${{ secrets.QUAY_USERNAME }}
       REGISTRY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
@@ -52,7 +53,6 @@ jobs:
       agent_name: ''
       type: 'service'
       service_name: 'observability-agent'
-      platforms: 'linux/amd64,linux/arm64'
     secrets:
       DUPLO_TOKEN_TEST10: ${{ secrets.DUPLO_TOKEN_TEST10 }}
       DUPLO_TOKEN_SCRATCH04: ${{ secrets.DUPLO_TOKEN_SCRATCH04 }}
