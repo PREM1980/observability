@@ -1,0 +1,59 @@
+name: 'CI/CD Pipeline'
+
+on:
+  push:
+    branches:
+      - 'main'
+      - 'feature/**'
+      - 'hotfix/**'
+      - 'bugfix/**'
+    paths-ignore:
+      - '*.md'
+  pull_request:
+    branches:
+      - 'main'
+  workflow_dispatch:
+
+jobs:
+  ci-checks:
+    name: 'CI Checks'
+    uses: duplocloud-internal/.github/.github/workflows/ci-checks.yml@feature/DUPLO-35229-update-service-pipeline
+    secrets:
+      GITLEAKS_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+  build:
+    name: 'CI'
+    needs: ci-checks
+    if: success()
+    uses: duplocloud-internal/.github/.github/workflows/ci.yml@feature/DUPLO-35229-update-service-pipeline
+    with:
+      registry: 'quay.io'
+      image_name: 'duplocloud/observability-agent'
+      build_context: '.'
+      dockerfile_path: 'Dockerfile'
+      enable_cache: true
+    secrets:
+      REGISTRY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+      REGISTRY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
+
+  deploy:
+    name: 'CD'
+    needs: build
+    if: |
+      success() && 
+      github.ref == 'refs/heads/main' && 
+      github.event_name != 'pull_request'
+    uses: duplocloud-internal/.github/.github/workflows/cd.yml@feature/DUPLO-35229-update-service-pipeline
+    with:
+      image_tag: ${{ needs.build.outputs.deploy_tag }}
+      registry: 'quay.io'
+      image_name: 'duplocloud/observability-agent'
+      agent_name: ''
+      type: 'service'
+      service_name: 'observability-agent'
+      platforms: 'linux/amd64,linux/arm64'
+    secrets:
+      DUPLO_TOKEN_TEST10: ${{ secrets.DUPLO_TOKEN_TEST10 }}
+      DUPLO_TOKEN_SCRATCH04: ${{ secrets.DUPLO_TOKEN_SCRATCH04 }}
+      DUPLO_TOKEN_SALESDEMO: ${{ secrets.DUPLO_TOKEN_SALESDEMO }}
