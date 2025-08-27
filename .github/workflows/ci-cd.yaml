@@ -50,9 +50,9 @@ jobs:
       image_tag: ${{ needs.build.outputs.deploy_tag }}
       registry: 'quay.io'
       image_name: 'duplocloud/observability-agent'
-      agent_name: ''
+      agent_name: 'observability-agent'
       type: 'service'
-      service_name: 'observability-agent'
+      # service_name: 'observability-agent'
     secrets:
       DUPLO_TOKEN_TEST10: ${{ secrets.DUPLO_TOKEN_TEST10 }}
       DUPLO_TOKEN_SCRATCH04: ${{ secrets.DUPLO_TOKEN_SCRATCH04 }}
