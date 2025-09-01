@@ -25,12 +25,12 @@ jobs:
     with:
       image_name: 'duplocloud/observability-agent'
       registry: 'quay.io'
-      agent_name: ''
+      agent_name: 'observability'
       version: ${{ github.event.inputs.version }}
       force: ${{ github.event.inputs.force }}
       deploy_to_qa: ${{ github.event.inputs.deploy_to_qa }}
       type: 'service'
-      service_name: 'observability'
+      service_name: ''
       platforms: 'linux/amd64,linux/arm64'
     secrets:
       REGISTRY_USERNAME: ${{ secrets.QUAY_USERNAME }}
