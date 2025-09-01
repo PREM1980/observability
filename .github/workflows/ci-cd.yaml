@@ -52,7 +52,7 @@ jobs:
       image_name: 'duplocloud/observability-agent'
       agent_name: ''
       type: 'service'
-      service_name: 'observability-agent'
+      service_name: 'observability'
     secrets:
       DUPLO_TOKEN_TEST10: ${{ secrets.DUPLO_TOKEN_TEST10 }}
       DUPLO_TOKEN_SCRATCH04: ${{ secrets.DUPLO_TOKEN_SCRATCH04 }}

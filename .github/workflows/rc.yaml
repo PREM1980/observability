@@ -30,7 +30,7 @@ jobs:
       force: ${{ github.event.inputs.force }}
       deploy_to_qa: ${{ github.event.inputs.deploy_to_qa }}
       type: 'service'
-      service_name: 'observability-agent'
+      service_name: 'observability'
       platforms: 'linux/amd64,linux/arm64'
     secrets:
       REGISTRY_USERNAME: ${{ secrets.QUAY_USERNAME }}
