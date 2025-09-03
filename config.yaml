@@ -1,0 +1,13 @@
+grafana-mcp:
+  url: http://grafana-mcp.duploservices-otel-nonprod.svc.cluster.local:8000
+  path: sse
+  transport_type: sse
+  authorization:
+  tool_blacklist: [get_assertions]
+  auto_approved_tools:
+    - query*
+    - list*
+    - get*
+    - find*
+    - fetch*
+    - search*

@@ -316,9 +316,13 @@ class MCPToolAgent(AgentProtocol):
 						))
 					except Exception as e:
 						self.log.error(f"Error auto-executing {tool_name}: {e}")
-						# If auto-execution fails, request approval instead
-						tool_call = self.create_tool_call_for_approval(tool_name, tool_input, tool_use_id)
-						approval_required_tools.append(tool_call)
+						# If auto-execution fails, add to auto-executed tools with error message so LLM has the context on why the tool call failed
+						auto_executed_tools.append(ExecutedToolCall(
+							id=tool_use_id,
+							name=tool_name,
+							input=tool_input,
+							output=f"Tool call for {tool_name} failed.  The error was: {e}"
+						))
 				else:
 					# Standard approval flow
 					tool_call = self.create_tool_call_for_approval(tool_name, tool_input, tool_use_id)
