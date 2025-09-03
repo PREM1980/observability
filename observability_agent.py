@@ -7,6 +7,7 @@ from typing import List, Dict, Any, Tuple
 import tempfile
 import datetime
 from urllib.parse import urljoin
+import fnmatch
 
 from typing import List, Dict, Any, Optional
 
@@ -378,6 +379,16 @@ class MCPToolAgent(AgentProtocol):
 			effective_blacklist = list(set(global_blacklist + server_blacklist))
 			effective_auto_approved = list(set(global_auto_approved + server_auto_approved))
 			
+			# Split auto-approved into exact names and wildcard patterns
+			exact_auto_approved = set([
+				name for name in effective_auto_approved
+				if not any(ch in name for ch in ["*", "?", "["])
+			])
+			pattern_auto_approved = [
+				pattern for pattern in effective_auto_approved
+				if any(ch in pattern for ch in ["*", "?", "["])
+			]
+			
 			self.log.info(f"Server {server_name} blacklisted tools: {effective_blacklist}")
 			self.log.info(f"Server {server_name} auto-approved tools: {effective_auto_approved}")
 			
@@ -415,8 +426,13 @@ class MCPToolAgent(AgentProtocol):
 					# Add tool to the map with its server
 					self.tool_to_server_map[tool.name] = server_name
 					
-					# Add to auto-approved tools if in this server's effective auto-approved list
-					if tool.name in effective_auto_approved and tool.name not in self.auto_approved_tools:
+					# Determine if tool is auto-approved by exact match or wildcard pattern
+					is_auto_approved = (
+						tool.name in exact_auto_approved or
+						any(fnmatch.fnmatchcase(tool.name, pat) for pat in pattern_auto_approved)
+					)
+					
+					if is_auto_approved and tool.name not in self.auto_approved_tools:
 						self.auto_approved_tools.append(tool.name)
 						self.log.info(f"Added {tool.name} to auto-approved tools from server {server_name}")
 				
