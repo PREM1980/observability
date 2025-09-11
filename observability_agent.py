@@ -38,6 +38,7 @@ class MCPToolAgent(AgentProtocol):
 	When using the return_final_response_to_user tool, you can return a text response to the user as well as terminal commmands in the 'terminal_commands' field which will be shown to the user in an approval box below the text in the 'content' field. Once approved by the user, the terminal commands will be executed in a non interactive shell using subprocess.run and the results will be provided to you.
 	Be extremely critical and ask clarifying questions if needed. 
 	Be surgical, simple and less wordy.
+	If the k8s_namespace is available in the platform_context, use it as the default namespace filter for both metrics and logs. If k8s_namespace is not provided but tenant_name exists in the platform_context, use duploservices-{{tenant_name}} as the namespace filter. If the user specifies a different namespace or asks to ignore the namespace filter, follow the user's direction.
 
 	Current timestamp: {datetime.datetime.now().isoformat()}
 	"""
