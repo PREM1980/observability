@@ -218,7 +218,7 @@ class MCPToolAgent(AgentProtocol):
 		
 		return executed_tools
 
-	def preprocess_messages(
+	def process_messages(
 			self,
 			messages: Dict[str, List[Dict[str, Any]]]
 		) -> List[Dict[str, Any]]:
