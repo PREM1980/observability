@@ -43,7 +43,8 @@ class MCPToolAgent(AgentProtocol):
 	If the k8s_namespace is available in the platform_context, use it as the default namespace filter for both metrics and logs. If k8s_namespace is not provided but tenant_name exists in the platform_context, use duploservices-{{tenant_name}} as the namespace filter. If the user specifies a different namespace or asks to ignore the namespace filter, follow the user's direction.
 
 	# Granana URL Rules
-	Always use {{grafana_base_url}} as the base URL when the user requests a URL to a resource in the Grafana UI.
+	- Always use {{grafana_base_url}} as the base URL when the user requests a URL to a resource in the Grafana UI.
+	- The Grafana URLs are very long and not very use friendly looking.  Your messages to the user will be displayed in a web interface that will render markdown.  Pass the URL to the user via a markdown link.
 
 	# Grafana DataSources Rules
 	The following is the list of datasources available.  Do not attempt to use a datasource that is not in this list.
