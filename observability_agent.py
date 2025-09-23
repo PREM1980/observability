@@ -43,7 +43,7 @@ class MCPToolAgent(AgentProtocol):
 	If the k8s_namespace is available in the platform_context, use it as the default namespace filter for both metrics and logs. If k8s_namespace is not provided but tenant_name exists in the platform_context, use duploservices-{{tenant_name}} as the namespace filter. If the user specifies a different namespace or asks to ignore the namespace filter, follow the user's direction.
 
 	# Granana URL Rules
-	Always use the grafana_base_url value from platform_context as the base URL when the user requests a URL to a resource in the Grafana UI.
+	Always use {{grafana_base_url}} as the base URL when the user requests a URL to a resource in the Grafana UI.
 
 	# Grafana DataSources Rules
 	The following is the list of datasources available.  Do not attempt to use a datasource that is not in this list.
@@ -242,7 +242,7 @@ class MCPToolAgent(AgentProtocol):
 			"""Convert input messages to LLM format with efficient context injection."""
 			preprocessed = []
 			messages_list = messages.get("messages", [])
-			tracked_fields = ["k8s_namespace", "tenant_name"]  # Configurable context fields
+			tracked_fields = ["k8s_namespace", "tenant_name", "grafana_base_url"]  # Configurable context fields
 			
 			# State tracking for context changes across user messages
 			last_context = {}
@@ -285,6 +285,7 @@ class MCPToolAgent(AgentProtocol):
 							for field, value in current_context.items()
 						]
 						context_header = "Context Information:\n- " + "\n- ".join(context_lines) + "\n\n"
+						logger.debug(f"Injecting context: {context_header}")
 						processed_msg["content"] = context_header + "User Message: " + processed_msg["content"]
 					
 					# Update our tracking state
