@@ -38,8 +38,26 @@ class MCPToolAgent(AgentProtocol):
 	When using the return_final_response_to_user tool, you can return a text response to the user as well as terminal commmands in the 'terminal_commands' field which will be shown to the user in an approval box below the text in the 'content' field. Once approved by the user, the terminal commands will be executed in a non interactive shell using subprocess.run and the results will be provided to you.
 	Be extremely critical and ask clarifying questions if needed. 
 	Be surgical, simple and less wordy.
+
+	# k8s Namespace Rules
 	If the k8s_namespace is available in the platform_context, use it as the default namespace filter for both metrics and logs. If k8s_namespace is not provided but tenant_name exists in the platform_context, use duploservices-{{tenant_name}} as the namespace filter. If the user specifies a different namespace or asks to ignore the namespace filter, follow the user's direction.
 
+	# Granana URL Rules
+	- Always use {{grafana_base_url}} as the base URL when the user requests a URL to a resource in the Grafana UI.
+	- The Grafana URLs are very long and not very use friendly looking.  Your messages to the user will be displayed in a web interface that will render markdown.  Pass the URL to the user via a markdown link.
+
+	# Grafana DataSources Rules
+	The following is the list of datasources available.  Do not attempt to use a datasource that is not in this list.
+	- duplo-alertmanager
+	- duplo-automation
+	- duplo-aws
+	- duplo-logging
+	- duplo-metrics
+	- duplo-profiling
+	- duplo-tracing
+
+	If the user requests to use a different datasources use a Tool to verify if the datasource exists. Never assume a datasource exists. 
+	
 	Current timestamp: {datetime.datetime.now().isoformat()}
 	"""
 		
@@ -218,26 +236,86 @@ class MCPToolAgent(AgentProtocol):
 		
 		return executed_tools
 
-	def process_messages(self, messages: Dict[str, List[Dict[str, Any]]]) -> tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
-		preprocessed_messages = []
-
-		# Extract the messages list
-
-		messages_list = messages.get("messages", [])
-		
-		for message in messages_list:
-			if message.get("role") == "user":
-				preprocessed_messages.append({
-					"role": "user", 
+	def process_messages(
+			self,
+			messages: Dict[str, List[Dict[str, Any]]]
+		) -> List[Dict[str, Any]]:
+			"""Convert input messages to LLM format with efficient context injection."""
+			preprocessed = []
+			messages_list = messages.get("messages", [])
+			tracked_fields = ["k8s_namespace", "tenant_name", "grafana_base_url"]  # Configurable context fields
+			
+			# State tracking for context changes across user messages
+			last_context = {}
+			user_message_positions = []  # Track where user messages are in preprocessed array
+			original_user_messages = []  # Keep reference to original user messages
+			
+			for message in messages_list:
+				role = message.get("role")
+				if role not in ["user", "assistant"]:
+					continue
+					
+				processed_msg = {
+					"role": role,
 					"content": message.get("content", "")
-				})
-			elif message.get("role") == "assistant":
-				preprocessed_messages.append({
-					"role": "assistant", 
-					"content": message.get("content", "")
-				})
-		
-		return preprocessed_messages
+				}
+				
+				if role == "user":
+					# Remember this user message's position and original content
+					user_message_positions.append(len(preprocessed))
+					original_user_messages.append(message)  # Keep reference to original
+					
+					# Extract current context from platform_context
+					platform_context = message.get("platform_context", {})
+					if not platform_context:
+						platform_context = {}
+					current_context = {
+						field: platform_context.get(field) 
+						for field in tracked_fields 
+						if platform_context.get(field)  # Only include non-empty values
+					}
+					
+					# Determine if we need to inject context
+					is_first_user_message = len(user_message_positions) == 1
+					context_has_changed = current_context != last_context
+					
+					# Inject context for first user message OR when context changes
+					if current_context and (is_first_user_message or context_has_changed):
+						context_lines = [
+							f"{field.replace('_', ' ').title()}: {value}" 
+							for field, value in current_context.items()
+						]
+						context_header = "Context Information:\n- " + "\n- ".join(context_lines) + "\n\n"
+						logger.debug(f"Injecting context: {context_header}")
+						processed_msg["content"] = context_header + "User Message: " + processed_msg["content"]
+					
+					# Update our tracking state
+					last_context = current_context
+				
+				preprocessed.append(processed_msg)
+			
+			# Always inject "Current Message Context" into the very last user message
+			if user_message_positions and last_context:
+				final_user_position = user_message_positions[-1]
+				# Get the original content from the source - much cleaner!
+				original_final_content = original_user_messages[-1].get("content", "")
+				
+				context_lines = [
+					f"{field.replace('_', ' ').title()}: {value}" 
+					for field, value in last_context.items()
+				]
+				final_context_header = "Current Message Context:\n- " + "\n- ".join(context_lines) + "\n\n"
+				
+				# Always use original content as the base - no parsing needed
+				preprocessed[final_user_position]["content"] = final_context_header + "User Message: " + original_final_content
+			
+			logger.debug("#"*10)
+			logger.debug("Preprocessed messages: %s", preprocessed)
+			for msg in preprocessed:
+				logger.debug(msg["content"])
+			logger.debug("#"*10)
+
+			return preprocessed
 
 	def create_tool_call_for_approval(self, tool_name: str, tool_input: Dict[str, Any], tool_use_id: str) -> ToolCall:
 		"""Create a ToolCall object for approval"""
