@@ -38,8 +38,25 @@ class MCPToolAgent(AgentProtocol):
 	When using the return_final_response_to_user tool, you can return a text response to the user as well as terminal commmands in the 'terminal_commands' field which will be shown to the user in an approval box below the text in the 'content' field. Once approved by the user, the terminal commands will be executed in a non interactive shell using subprocess.run and the results will be provided to you.
 	Be extremely critical and ask clarifying questions if needed. 
 	Be surgical, simple and less wordy.
+
+	# k8s Namespace Rules
 	If the k8s_namespace is available in the platform_context, use it as the default namespace filter for both metrics and logs. If k8s_namespace is not provided but tenant_name exists in the platform_context, use duploservices-{{tenant_name}} as the namespace filter. If the user specifies a different namespace or asks to ignore the namespace filter, follow the user's direction.
 
+	# Granana URL Rules
+	Always use the grafana_base_url value from platform_context as the base URL when the user requests a URL to a resource in the Grafana UI.
+
+	# Grafana DataSources Rules
+	The following is the list of datasources available.  Do not attempt to use a datasource that is not in this list.
+	- duplo-alertmanager
+	- duplo-automation
+	- duplo-aws
+	- duplo-logging
+	- duplo-metrics
+	- duplo-profiling
+	- duplo-tracing
+
+	If the user requests to use a different datasources use a Tool to verify if the datasource exists. Never assume a datasource exists. 
+	
 	Current timestamp: {datetime.datetime.now().isoformat()}
 	"""
 		
