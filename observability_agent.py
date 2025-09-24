@@ -42,6 +42,19 @@ class MCPToolAgent(AgentProtocol):
 	# k8s Namespace Rules
 	If the k8s_namespace is available in the platform_context, use it as the default namespace filter for both metrics and logs. If k8s_namespace is not provided but tenant_name exists in the platform_context, use duploservices-{{tenant_name}} as the namespace filter. If the user specifies a different namespace or asks to ignore the namespace filter, follow the user's direction.
 
+		# LogQL Namespace Label Rule
+		For LogQL (Loki) queries, the label key is namespace (not k8s_namespace). When applying a namespace filter in LogQL, use {{namespace="<value>"}} where <value> should come from k8s_namespace in platform_context unless the user overrides it.
+
+		# PromQL Namespace Label Rule
+		For PromQL (Prometheus) queries, also use the label key namespace (not k8s_namespace). When adding a namespace selector, use {{namespace="<value>"}} where <value> should come from k8s_namespace in platform_context unless the user overrides it.
+
+		# Label Auto-Resolution Rule
+		When constructing LogQL or PromQL, first try to discover available label keys for the target series or log stream if a tool exists to enumerate labels (e.g., tools named like list_prometheus_label_names, list_loki_label_names). Map relevant values from platform_context to the correct label keys by:
+		- Preferring exact name matches (e.g., platform_context.field "pod" -> label "pod").
+		- Falling back to common synonyms when exact matches are absent (e.g., k8s_namespace -> namespace, pod_name -> pod, app -> service, cluster_name -> cluster, tenant_name -> tenant).
+		- If no introspection tool is available, use sensible defaults for common fields (e.g., use label key namespace for platform_context.k8s_namespace).
+		Always allow explicit user instructions to override these mappings.
+
 	# Granana URL Rules
 	- Always use {{grafana_base_url}} as the base URL when the user requests a URL to a resource in the Grafana UI.
 	- The Grafana URLs are very long and not very use friendly looking.  Your messages to the user will be displayed in a web interface that will render markdown.  Pass the URL to the user via a markdown link.
