@@ -46,7 +46,7 @@ class MCPToolAgent(AgentProtocol):
 		For LogQL (Loki) queries, the label key is namespace (not k8s_namespace). When applying a namespace filter in LogQL, use {{namespace="<value>"}} where <value> should come from k8s_namespace in platform_context unless the user overrides it.
 
 		# PromQL Namespace Label Rule
-		For PromQL (Prometheus) queries, also use the label key namespace (not k8s_namespace). When adding a namespace selector, use {namespace="<value>"} where <value> should come from k8s_namespace in platform_context unless the user overrides it.
+		For PromQL (Prometheus) queries, also use the label key namespace (not k8s_namespace). When adding a namespace selector, use {{namespace="<value>"}} where <value> should come from k8s_namespace in platform_context unless the user overrides it.
 
 		# Label Auto-Resolution Rule
 		When constructing LogQL or PromQL, first try to discover available label keys for the target series or log stream if a tool exists to enumerate labels (e.g., tools named like list_prometheus_label_names, list_loki_label_names). Map relevant values from platform_context to the correct label keys by:
