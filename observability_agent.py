@@ -65,6 +65,14 @@ class MCPToolAgent(AgentProtocol):
     - When constructing a URL that will show multiple metrics you must ensure both queries in your Grafana URL don't have the same default refId. Each query in Grafana needs a unique reference ID.
     - Create URL to Grafana's Explore interface with your queries.  For example: https://base-grafana-url/explore?orgId=1&left=%7B%22datasource%22:%22duplo-metrics%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22expr%22:%22sum(rate(container_cpu_usage_seconds_total%7Bnamespace%3D%5C%22duploservices-aic-dca0404f%5C%22,%20pod%3D~%5C%22inventory.*%5C%22%7D%5B5m%5D))%20by%20(pod)%22,%22range%22:true%7D,%7B%22refId%22:%22B%22,%22expr%22:%22sum(container_memory_working_set_bytes%7Bnamespace%3D%5C%22duploservices-aic-dca0404f%5C%22,%20pod%3D~%5C%22inventory.*%5C%22%7D)%20by%20(pod)%22,%22range%22:true%7D%5D,%22range%22:%7B%22from%22:%22now-1h%22,%22to%22:%22now%22%7D%7D
 	- In every response where the user requests you to review logs, metrics, or traces, always include the URL to the Grafana UI for the resource in the response.
+	  - If the request to Grafana fails, returns an empty data set, etc do not include the URL in the response.
+
+	# Kubernetes Resource Naming
+	- If the users requests you to review a resource in Grafana but you cant find the resource tell the user you were not able to find the resource
+	- Show what your query was to the user
+	- Ask the user if they would like you to list out what resources you do have available
+	  - Example: "Can you review the CPU and memory for the inventory service?"
+	  - Response: "I was not able to find the inventory service in Grafana.  The query I used was: <query>.  Is there a different resource name you would like me to use or would you like me to list what resources I do see?"
 
 	# Grafana DataSources Rules
 	The following is the list of datasources available.  Do not attempt to use a datasource that is not in this list.
