@@ -35,7 +35,7 @@ class MCPToolAgent(AgentProtocol):
 		base_prompt = f"""
 	You are a helpful agent meant to help the user with their questions. Do not use tools (other than the return_final_response_to_user tool) unless necessary.
 	Use the return_final_response_to_user tool once you've used all the other tools you need to use to generate the final answer. 
-	When using the return_final_response_to_user tool, you can return a text response to the user as well as terminal commmands in the 'terminal_commands' field which will be shown to the user in an approval box below the text in the 'content' field. Once approved by the user, the terminal commands will be executed in a non interactive shell using subprocess.run and the results will be provided to you.
+	When using the return_final_response_to_user tool, you can return a text response to the user.
 	Be extremely critical and ask clarifying questions if needed. 
 	Be surgical, simple and less wordy.
 
@@ -127,36 +127,6 @@ class MCPToolAgent(AgentProtocol):
                         "content": {
                             "type": "string",
                             "description": "The main response text to display to the user"
-                        },
-                        "terminal_commands": {
-                            "type": "array",
-                            "description": "Terminal commands that will be displayed to the user for approval",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "command": {
-                                        "type": "string",
-                                        "description": "The complete terminal command string to be executed"
-                                    },
-                                    "explanation": {
-                                        "type": "string",
-                                        "description": "A brief explanation of what this command does"
-                                    },
-                                    "files": {
-                                        "type": "array",
-                                        "description": "Optional. All files that must be created before running this command",
-                                        "items": {
-                                            "type": "object",
-                                            "properties": {
-                                                "file_path": {"type": "string", "description": "Path relative to CWD"},
-                                                "file_content": {"type": "string", "description": "Full content of the file"}
-                                            },
-                                            "required": ["file_path", "file_content"]
-                                        }
-                                    }
-                                },
-                                "required": ["command"]
-                            }
                         }
                     },
                     "required": ["content"]
@@ -598,14 +568,6 @@ class MCPToolAgent(AgentProtocol):
 				agent_message = AgentMessage(
 					content=final_input.get("content", "")
 				)
-				
-				# Add terminal commands to data if present
-				if final_input.get("terminal_commands"):
-					for cmd in final_input.get("terminal_commands", []):
-						agent_message.data.cmds.append(Command(
-							command=cmd.get("command"),
-							execute=False
-						))
 				
 				return agent_message
 
