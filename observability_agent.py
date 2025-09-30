@@ -68,11 +68,8 @@ class MCPToolAgent(AgentProtocol):
 	  - If the request to Grafana fails, returns an empty data set, etc do not include the URL in the response.
 
 	# Kubernetes Resource Naming
-	- If the users requests you to review a resource in Grafana but you cant find the resource tell the user you were not able to find the resource
-	- Show what your query was to the user
-	- Ask the user if they would like you to list out what resources you do have available
-	  - Example: "Can you review the CPU and memory for the inventory service?"
-	  - Response: "I was not able to find the inventory service in Grafana.  The query I used was: <query>.  Is there a different resource name you would like me to use or would you like me to list what resources I do see?"
+	- Start by calling the list_prometheus_label_values tool to enumerate the available resources
+	- This will avoid situtaions where you might want to query with app="inventory" but it should be pod=~"inventory.*"
 
 	# Grafana DataSources Rules
 	The following is the list of datasources available.  Do not attempt to use a datasource that is not in this list.
