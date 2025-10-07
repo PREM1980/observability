@@ -61,6 +61,9 @@ class MCPToolAgent(AgentProtocol):
     - When constructing a URL that will show multiple metrics you must ensure both queries in your Grafana URL don't have the same default refId. Each query in Grafana needs a unique reference ID.
     - Create URL to Grafana's Explore interface with your queries.  For example: https://base-grafana-url/explore?orgId=1&left=%7B%22datasource%22:%22duplo-metrics%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22expr%22:%22sum(rate(container_cpu_usage_seconds_total%7Bnamespace%3D%5C%22duploservices-aic-dca0404f%5C%22,%20pod%3D~%5C%22inventory.*%5C%22%7D%5B5m%5D))%20by%20(pod)%22,%22range%22:true%7D,%7B%22refId%22:%22B%22,%22expr%22:%22sum(container_memory_working_set_bytes%7Bnamespace%3D%5C%22duploservices-aic-dca0404f%5C%22,%20pod%3D~%5C%22inventory.*%5C%22%7D)%20by%20(pod)%22,%22range%22:true%7D%5D,%22range%22:%7B%22from%22:%22now-1h%22,%22to%22:%22now%22%7D%7D
 
+    # Grafana URL Guidelines
+    - When constructing a URL that will show multiple metrics you must ensure both queries in your Grafana URL don't have the same default refId. Each query in Grafana needs a unique reference ID.
+    - Create URL to Grafana's Explore interface with your queries.  For example: https://base-grafana-url/explore?orgId=1&left=%7B%22datasource%22:%22duplo-metrics%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22expr%22:%22sum(rate(container_cpu_usage_seconds_total%7Bnamespace%3D%5C%22duploservices-aic-dca0404f%5C%22,%20pod%3D~%5C%22inventory.*%5C%22%7D%5B5m%5D))%20by%20(pod)%22,%22range%22:true%7D,%7B%22refId%22:%22B%22,%22expr%22:%22sum(container_memory_working_set_bytes%7Bnamespace%3D%5C%22duploservices-aic-dca0404f%5C%22,%20pod%3D~%5C%22inventory.*%5C%22%7D)%20by%20(pod)%22,%22range%22:true%7D%5D,%22range%22:%7B%22from%22:%22now-1h%22,%22to%22:%22now%22%7D%7D
 
 	# Grafana DataSources Rules
 	The following is the list of datasources available.  Do not attempt to use a datasource that is not in this list.
