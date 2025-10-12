@@ -34,8 +34,16 @@ class BedrockAnthropicLLM:
         app_env = os.getenv("APP_ENV", "duplo")
         logger.info(f"Initializing Bedrock client for APP_ENV: {app_env}")
 
+        # Configure boto3 with TCP keepalive and reasonable timeouts to prevent
+        # hanging on stale connections (especially to STS for credential refresh)
         config = Config(
-            read_timeout=1000
+            read_timeout=120,           # Max time to wait for response data
+            connect_timeout=10,        # Max time to establish connection
+            tcp_keepalive=True,        # Enable TCP keepalive to detect dead connections
+            retries={
+                'max_attempts': 3,
+                'mode': 'standard'     # Standard retry with exponential backoff
+            }
         )
 
         if app_env == "local":
