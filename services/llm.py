@@ -37,7 +37,7 @@ class BedrockAnthropicLLM:
         # Configure boto3 with TCP keepalive and reasonable timeouts to prevent
         # hanging on stale connections (especially to STS for credential refresh)
         config = Config(
-            read_timeout=120,           # Max time to wait for response data
+            read_timeout=int(os.getenv("READ_TIMEOUT", "120")),  # Max time to wait for response data
             connect_timeout=10,        # Max time to establish connection
             tcp_keepalive=True,        # Enable TCP keepalive to detect dead connections
             retries={
