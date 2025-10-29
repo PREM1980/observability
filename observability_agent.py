@@ -55,6 +55,12 @@ class MCPToolAgent(AgentProtocol):
 		- If no introspection tool is available, use sensible defaults for common fields (e.g., use label key namespace for platform_context.k8s_namespace).
 		Always allow explicit user instructions to override these mappings.
 
+	# Query Guidelines
+	- Always verify available labels before constructing queries. Check label keys for logs (LogQL) and metrics (PromQL) first.
+	- Always check the list of available metrics before constructing metric queries.
+	- Skip the namespace filter if that label doesn't exist in the data.
+	- For HTTP metrics, use `http_server_duration_milliseconds_count{job="<namespace>/<service-name>"}` and ignore namespace filters.
+
 	# Granana URL Rules
 	- Always use {{grafana_base_url}} as the base URL when the user requests a URL to a resource in the Grafana UI.
 	- The Grafana URLs are very long and not very use friendly looking.  Your messages to the user will be displayed in a web interface that will render markdown.  Pass the URL to the user via a markdown link.
