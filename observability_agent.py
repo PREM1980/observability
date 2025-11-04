@@ -575,7 +575,7 @@ class MCPToolAgent(AgentProtocol):
 			rsp = self.llm.invoke(
 				system_prompt=self.system_prompt,
 				messages=processed_messages,
-				model_id=os.getenv("MODEL_ID", "us.anthropic.claude-3-5-sonnet-20240620-v1:0"),
+				model_id=os.getenv("MODEL_ID", "us.anthropic.claude-sonnet-4-5-20250929-v1:0"),
 				max_tokens=os.getenv("MAX_TOKENS", 2000),
 				tools=self.tools,
 				tool_choice={"type": "any"},

@@ -65,7 +65,6 @@ class BedrockAnthropicLLM:
         model_id: str,
         max_tokens: int = 1000,
         temperature: float = 0.0,
-        top_p: float = 0.9,
         top_k: Optional[int] = None,
         stop_sequences: Optional[list] = None,
         latency: str = "standard",
@@ -83,7 +82,6 @@ class BedrockAnthropicLLM:
             model_id: The Bedrock model ID (e.g., 'anthropic.claude-3-5-sonnet-20240620-v1:0')
             max_tokens: Maximum number of tokens to generate
             temperature: Controls randomness (0-1)
-            top_p: Controls diversity via nucleus sampling (0-1)
             top_k: Limits vocabulary to top K options (model-specific)
             stop_sequences: List of strings that will stop generation when encountered
             latency: handled at API call level via performanceConfigLatency header.
@@ -99,7 +97,7 @@ class BedrockAnthropicLLM:
         messages = self.normalize_message_roles(messages)
         # Prepare request body based on model provider
         request_body = self._prepare_request_body(
-            messages, model_id, max_tokens, temperature, top_p, top_k, stop_sequences, system_prompt, tools, tool_choice
+            messages, model_id, max_tokens, temperature, top_k, stop_sequences, system_prompt, tools, tool_choice
         )
         
         # Override or add any additional parameters
@@ -142,7 +140,6 @@ class BedrockAnthropicLLM:
         model_id: str,
         max_tokens: int,
         temperature: float,
-        top_p: float,
         top_k: Optional[int],
         stop_sequences: Optional[list],
         system_prompt: Optional[str],
@@ -157,7 +154,6 @@ class BedrockAnthropicLLM:
             model_id: The Bedrock model ID
             max_tokens: Maximum number of tokens to generate
             temperature: Controls randomness (0-1)
-            top_p: Controls diversity via nucleus sampling (0-1)
             top_k: Limits vocabulary to top K options (model-specific)
             stop_sequences: List of strings that will stop generation
             
@@ -172,7 +168,6 @@ class BedrockAnthropicLLM:
             "anthropic_version": "bedrock-2023-05-31",
             "max_tokens": max_tokens,
             "temperature": temperature,
-            "top_p": top_p,
             "messages": messages,
         }
 
