@@ -59,7 +59,7 @@ class MCPToolAgent(AgentProtocol):
 	- Always verify available labels before constructing queries. Check label keys for logs (LogQL) and metrics (PromQL) first.
 	- Always check the list of available metrics before constructing metric queries.
 	- Skip the namespace filter if that label doesn't exist in the data.
-	- For HTTP metrics, use `http_server_duration_milliseconds_count{job="<namespace>/<service-name>"}` and ignore namespace filters.
+	- For HTTP metrics, use `http_server_duration_milliseconds_count{{job="<namespace>/<service-name>"}}` and ignore namespace filters.
 
 	# Granana URL Rules
 	- Always use {{grafana_base_url}} as the base URL when the user requests a URL to a resource in the Grafana UI.
