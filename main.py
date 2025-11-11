@@ -114,13 +114,18 @@ agent = MCPToolAgent(
 
 app = create_chat_app(agent)
 port = os.getenv("PORT", 8000)
+reload = os.getenv("RELOAD", False)
+workers = int(os.getenv("WORKERS", 2))
+log_level = os.getenv("LOG_LEVEL", "info").lower()
 
 if __name__ == "__main__":
+        
     # For reload to work, we need to use an import string instead of the app object
     uvicorn.run(
         "main:app",
         host="0.0.0.0",
         port=int(port),
-        reload=True,     # set True for auto-reload in dev
-        log_level="info",
+        reload=reload,
+        workers=workers,
+        log_level=log_level
     )
