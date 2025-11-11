@@ -179,10 +179,6 @@ class BedrockAnthropicLLM:
 
         if tool_choice:
             request_body["tool_choice"] = tool_choice
-        
-        # Add Claude 3.5 Haiku optimized parameters if available
-        if "claude-3-5-haiku" in model_id.lower() and top_k is not None:
-            request_body["top_k"] = top_k
             
         if stop_sequences:
             request_body["stop_sequences"] = stop_sequences
