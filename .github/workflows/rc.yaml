@@ -28,6 +28,7 @@ jobs:
       agent_name: 'observability'
       version: ${{ github.event.inputs.version }}
       force: ${{ github.event.inputs.force }}
+      dockerfile_path: 'Dockerfile'
       deploy_to_qa: ${{ github.event.inputs.deploy_to_qa }}
       type: 'service'
       service_name: ''
@@ -39,3 +40,4 @@ jobs:
       DUPLO_TOKEN_TEST10: ${{ secrets.DUPLO_TOKEN_TEST10 }}
       DUPLO_TOKEN_SCRATCH04: ${{ secrets.DUPLO_TOKEN_SCRATCH04 }}
       DUPLO_TOKEN_SALESDEMO: ${{ secrets.DUPLO_TOKEN_SALESDEMO }}
+      DUPLO_TOKEN_SANDBOX: ${{ secrets.DUPLO_TOKEN_SANDBOX }}
